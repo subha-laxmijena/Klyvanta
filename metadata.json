@@ -1,0 +1,6 @@
+{
+  "name": "Klyvanta — Intelligent Pump Scheduling & Water Audit Copilot",
+  "description": "Farmer- and operator-facing decision-support platform for Odisha's community lift-irrigation schemes featuring FAO-56 crop water estimation, explainable fair pump scheduling, water and energy audit trails, and a bilingual English/Odia AI copilot.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
