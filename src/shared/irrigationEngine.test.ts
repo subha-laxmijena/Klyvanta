@@ -10,6 +10,8 @@ import {
   generateFairSchedule,
   evaluateReadingVariance,
   runSyntheticMlEvaluation,
+  evaluatePumpSafetySimulation,
+  getWeeklyTimerVsKlyvantaAudit,
 } from './irrigationEngine';
 
 test('unit conversions between L/min, m3/h and mm*ha to m3 are exact', () => {
@@ -240,3 +242,69 @@ test('synthetic ML evaluation runs time-based split and marks dataset synthetic'
   assert.equal(ml.models.length, 2);
   assert.ok(ml.models[0].mae_m3 >= 0 && ml.models[1].mae_m3 >= 0);
 });
+
+test('live IoT pump safety simulator evaluates overheat, rain skip, dry soil, and sufficient moisture accurately', () => {
+  const overheat = evaluatePumpSafetySimulation({
+    moisture: 25,
+    motor_temp: 80,
+    crop_stage: 'flowering',
+    rain: false,
+  });
+  assert.equal(overheat.pump_action, 'EMERGENCY STOP');
+  assert.equal(overheat.status_tone, 'danger');
+  assert.equal(overheat.duration_min, 0);
+  assert.equal(overheat.water_saved_l, 4500);
+  assert.equal(overheat.money_saved_inr, 320);
+
+  const rainSkip = evaluatePumpSafetySimulation({
+    moisture: 20,
+    motor_temp: 48,
+    crop_stage: 'flowering',
+    rain: true,
+  });
+  assert.equal(rainSkip.pump_action, 'KEEP OFF');
+  assert.equal(rainSkip.status_tone, 'info');
+  assert.equal(rainSkip.water_saved_l, 6000);
+  assert.equal(rainSkip.money_saved_inr, 450);
+
+  const dryFlowering = evaluatePumpSafetySimulation({
+    moisture: 35,
+    motor_temp: 48,
+    crop_stage: 'flowering',
+    rain: false,
+  });
+  assert.equal(dryFlowering.pump_action, 'TURN ON');
+  assert.equal(dryFlowering.duration_min, 90);
+  assert.equal(dryFlowering.water_saved_l, 1200);
+  assert.equal(dryFlowering.money_saved_inr, 110);
+
+  const dryVeg = evaluatePumpSafetySimulation({
+    moisture: 30,
+    motor_temp: 45,
+    crop_stage: 'vegetative',
+    rain: false,
+  });
+  assert.equal(dryVeg.pump_action, 'TURN ON');
+  assert.equal(dryVeg.duration_min, 60);
+
+  const moist = evaluatePumpSafetySimulation({
+    moisture: 55,
+    motor_temp: 45,
+    crop_stage: 'flowering',
+    rain: false,
+  });
+  assert.equal(moist.pump_action, 'KEEP OFF');
+  assert.equal(moist.status_tone, 'neutral');
+  assert.equal(moist.water_saved_l, 5000);
+});
+
+test('weekly fixed timer vs Klyvanta audit computes exact energy savings', () => {
+  const audit = getWeeklyTimerVsKlyvantaAudit(7);
+  assert.equal(audit.days.length, 7);
+  assert.equal(audit.total_fixed_kwh, 315);
+  assert.equal(audit.total_klyvanta_kwh, 144);
+  assert.equal(audit.total_saved_kwh, 171);
+  assert.equal(audit.savings_pct, 54.3);
+  assert.equal(audit.est_weekly_money_saved_inr, 1197);
+});
+

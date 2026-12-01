@@ -33,12 +33,10 @@ export function SchedulerView({ user, language, onNavigate }: SchedulerViewProps
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  // Override modal state
   const [overrideTarget, setOverrideTarget] = useState<ScheduleSlotRecord | null>(null);
   const [overrideVol, setOverrideVol] = useState('');
   const [overrideReason, setOverrideReason] = useState('');
 
-  // Reading / Simulation modal state
   const [readingTarget, setReadingTarget] = useState<ScheduleSlotRecord | null>(null);
   const [readingForm, setReadingForm] = useState({
     actual_runtime_min: '',
@@ -73,7 +71,7 @@ export function SchedulerView({ user, language, onNavigate }: SchedulerViewProps
       const res = await api.generateSchedule(1);
       setSchedule(res.schedule);
       setSuccess(
-        `Generated Schedule #${res.schedule.id} with ${res.schedule.slots.length} non-overlapping pump slots. Tie-break fairness rotation applied.`,
+        `Fresh fair schedule #${res.schedule.id} created with ${res.schedule.slots.length} non-overlapping farm turns. Tie-break fairness rotation applied.`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to generate schedule');
@@ -97,7 +95,7 @@ export function SchedulerView({ user, language, onNavigate }: SchedulerViewProps
     try {
       const res = await api.overrideSlot(overrideTarget.id, Number(overrideVol), overrideReason);
       setSchedule(res.schedule);
-      setSuccess(`Slot #${overrideTarget.id} (${overrideTarget.farmer_code}) overridden and recorded in immutable audit trail.`);
+      setSuccess(`Turn #${overrideTarget.id} (${overrideTarget.farmer_code}) adjusted and saved in permanent audit history.`);
       setOverrideTarget(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Override failed');
@@ -115,7 +113,7 @@ export function SchedulerView({ user, language, onNavigate }: SchedulerViewProps
         actual_volume_m3: String(actualVol),
         kwh: String(actualKwh),
         source: 'simulated',
-        operator_note: 'Simulated lateral pressure drop / partial silt blockage in distribution channel.',
+        operator_note: 'Simulated drop in water pressure — possible silt or partial valve blockage.',
       });
     } else {
       const actualVol = Number((slot.allocated_m3 * 0.97).toFixed(1));
@@ -127,7 +125,7 @@ export function SchedulerView({ user, language, onNavigate }: SchedulerViewProps
         source: preset === 'nominal' ? 'simulated' : 'manual',
         operator_note:
           preset === 'nominal'
-            ? 'Simulated nominal pump run — delivery within ±5% tolerance.'
+            ? 'Simulated smooth pump run — water reached field as planned.'
             : '',
       });
     }
@@ -149,7 +147,7 @@ export function SchedulerView({ user, language, onNavigate }: SchedulerViewProps
       });
       setSchedule(res.schedule);
       setSuccess(
-        `Reading saved for Slot #${readingTarget.id} (${readingTarget.farmer_code}) — variance computed and appended to Water Audit.`,
+        `Reading saved for Slot #${readingTarget.id} (${readingTarget.farmer_code}) — water check updated automatically.`,
       );
       setReadingTarget(null);
     } catch (err) {
@@ -168,11 +166,11 @@ export function SchedulerView({ user, language, onNavigate }: SchedulerViewProps
       'Start',
       'End',
       'Runtime (h)',
-      'Requested (m3)',
-      'Allocated (m3)',
-      'Planned kWh (Rough Est)',
-      'Fairness Reason',
-      'Override Reason',
+      'Asked (m3)',
+      'Promised (m3)',
+      'Est. kWh (Rough)',
+      'Why Chosen',
+      'Adjustment Note',
     ];
     const rows = schedule.slots.map((s) => [
       s.priority_rank,
@@ -189,7 +187,7 @@ export function SchedulerView({ user, language, onNavigate }: SchedulerViewProps
       s.fairness_reason_en,
       s.override_reason ?? '',
     ]);
-    downloadCsv(`klyvanta-schedule-${schedule.date}.csv`, headers, rows);
+    downloadCsv(`krushjal-pump-turns-${schedule.date}.csv`, headers, rows);
   };
 
   const windowStartMin = 6 * 60;
@@ -200,10 +198,10 @@ export function SchedulerView({ user, language, onNavigate }: SchedulerViewProps
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="text-xs text-slate-500">
-            Deterministic Heuristic · Non-Overlapping Pump Slots · Explainable Fairness
+          <p className="text-xs font-medium text-teal-800">
+            Clear One-by-One Pump Turns · Every Priority Explained Openly
           </p>
-          <h1 className="text-2xl font-bold tracking-tight text-[#0F2A3D] mt-0.5">
+          <h1 className="text-2xl font-bold tracking-tight text-[#0B3B36] mt-0.5">
             {t.scheduler.heading}
           </h1>
         </div>
@@ -213,7 +211,7 @@ export function SchedulerView({ user, language, onNavigate }: SchedulerViewProps
             <button
               type="button"
               onClick={handleExportScheduleCsv}
-              className="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              className="px-3.5 py-2 text-xs font-semibold text-emerald-950 bg-white border border-emerald-300 hover:bg-emerald-50 rounded-xl inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{t.common.exportCsv}</span>
@@ -224,49 +222,49 @@ export function SchedulerView({ user, language, onNavigate }: SchedulerViewProps
               type="button"
               disabled={generating}
               onClick={handleGenerate}
-              className="px-4 py-2 text-xs font-medium text-white bg-[#0F2A3D] hover:bg-[#163B54] rounded-lg inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60"
+              className="px-4 py-2 text-xs font-semibold text-white bg-[#0B3B36] hover:bg-[#115049] rounded-xl inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60 transition-colors"
             >
-              <CalendarClock className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{generating ? 'Generating...' : t.scheduler.generateBtn}</span>
+              <CalendarClock className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+              <span>{generating ? 'Making Schedule...' : t.scheduler.generateBtn}</span>
             </button>
           )}
         </div>
       </div>
 
       {error && (
-        <div className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800 flex items-center gap-2" role="alert">
+        <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 flex items-center gap-2" role="alert">
           <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{error}</span>
         </div>
       )}
       {success && (
-        <div className="p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center justify-between gap-3" role="status">
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between gap-3" role="status">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
             <span>{success}</span>
           </div>
           <button
             type="button"
             onClick={() => onNavigate('audit')}
-            className="font-semibold underline whitespace-nowrap cursor-pointer"
+            className="font-bold text-teal-900 underline whitespace-nowrap cursor-pointer"
           >
-            Inspect Water Audit →
+            Open Water Check →
           </button>
         </div>
       )}
 
       {loading ? (
-        <div className="p-10 bg-white border border-slate-200 rounded-xl text-center text-sm text-slate-500">
+        <div className="p-10 bg-white border border-emerald-950/10 rounded-2xl text-center text-sm text-slate-500">
           {t.common.loading}
         </div>
       ) : !schedule ? (
-        <div className="p-10 bg-white border border-slate-200 rounded-xl text-center space-y-3">
-          <p className="text-sm text-slate-600">No schedule has been generated for this scheme yet.</p>
+        <div className="p-10 bg-white border border-emerald-950/10 rounded-2xl text-center space-y-3">
+          <p className="text-sm text-slate-600">No pump schedule created yet.</p>
           {isOperator && (
             <button
               type="button"
               onClick={handleGenerate}
-              className="px-4 py-2 text-xs font-medium text-white bg-[#0F2A3D] rounded-lg cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold text-white bg-[#0B3B36] rounded-xl cursor-pointer"
             >
               {t.scheduler.generateBtn}
             </button>
@@ -274,125 +272,122 @@ export function SchedulerView({ user, language, onNavigate }: SchedulerViewProps
         </div>
       ) : (
         <>
-          {/* Schedule header summary */}
-          <div className="bg-white border border-slate-200 rounded-xl p-5">
+          {/* Colorful Non-Overlapping Daily Pump Bar */}
+          <div className="bg-white border border-emerald-950/10 rounded-2xl p-6">
             <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200">
               <div>
-                <h2 className="text-sm font-semibold text-[#0F2A3D]">
+                <h2 className="text-sm font-bold text-[#0B3B36]">
                   {t.scheduler.timelineTitle} — Schedule #{schedule.id} ({schedule.date})
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Algorithm: <span className="font-mono">{schedule.algorithm_version}</span> · Created by {schedule.created_by}
+                  Prepared by {schedule.created_by} · 5-minute safe gap between every farm turn
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-5 text-xs font-mono tabular-nums text-slate-700">
                 <span>
-                  Allocated: <strong className="text-[#0F2A3D]">{schedule.total_allocated_m3}</strong> / {schedule.available_volume_m3} m³
+                  Water: <strong className="text-sky-900">{schedule.total_allocated_m3}</strong> / {schedule.available_volume_m3} m³
                 </span>
                 <span>
-                  Runtime: <strong className="text-[#0F2A3D]">{schedule.total_runtime_hours} h</strong>
+                  Pump Time: <strong className="text-emerald-900">{schedule.total_runtime_hours} h</strong>
                 </span>
                 <span>
-                  Est. Energy: <strong className="text-[#0F2A3D]">{schedule.estimated_kwh} kWh</strong> ({t.common.roughEstimate})
+                  Power: <strong className="text-amber-900">{schedule.estimated_kwh} kWh</strong> ({t.common.roughEstimate})
                 </span>
               </div>
             </div>
 
-            {/* Visual non-overlapping timeline (06:00 - 18:00) */}
             <div className="mt-5">
-              <div className="flex justify-between text-[11px] font-mono text-slate-400 mb-1.5">
+              <div className="flex justify-between text-[11px] font-mono text-slate-500 mb-2">
                 {['06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00'].map((hr) => (
                   <span key={hr}>{hr}</span>
                 ))}
               </div>
-              <div className="relative h-12 bg-slate-100 border border-slate-200 rounded-lg overflow-hidden">
+              <div className="relative h-14 bg-slate-100 border border-slate-200 rounded-xl overflow-hidden">
                 {schedule.slots.map((slot, i) => {
                   const startM = timeToMinutes(slot.start_at);
                   const endM = timeToMinutes(slot.end_at);
                   const leftPct = Math.max(0, ((startM - windowStartMin) / totalWindowMin) * 100);
                   const widthPct = Math.max(3, ((endM - startM) / totalWindowMin) * 100);
                   const bgClass = slot.reading?.exception_flag
-                    ? 'bg-red-700'
+                    ? 'bg-red-600'
                     : slot.reading
-                    ? 'bg-emerald-700'
+                    ? 'bg-emerald-600'
                     : i % 2 === 0
-                    ? 'bg-[#0F2A3D]'
-                    : 'bg-cyan-800';
+                    ? 'bg-sky-700'
+                    : 'bg-teal-700';
                   return (
                     <div
                       key={slot.id}
                       style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
                       title={`${slot.farmer_code} (${slot.farmer_name}): ${slot.start_at}–${slot.end_at} (${slot.allocated_m3} m³)`}
-                      className={`absolute top-1.5 bottom-1.5 ${bgClass} text-white rounded px-2 flex flex-col justify-center overflow-hidden border border-white/25`}
+                      className={`absolute top-1.5 bottom-1.5 ${bgClass} text-white rounded-lg px-2.5 flex flex-col justify-center overflow-hidden border border-white/30`}
                     >
-                      <span className="text-[11px] font-mono font-semibold truncate">{slot.farmer_code}</span>
-                      <span className="text-[10px] opacity-85 truncate font-mono">{slot.start_at}–{slot.end_at}</span>
+                      <span className="text-[11px] font-mono font-bold truncate">{slot.farmer_code}</span>
+                      <span className="text-[10px] opacity-90 truncate font-mono">{slot.start_at}–{slot.end_at}</span>
                     </div>
                   );
                 })}
               </div>
-              <div className="mt-2 flex flex-wrap items-center gap-4 text-[11px] text-slate-500">
-                <span>Scheduled (Navy/Teal)</span>
+              <div className="mt-2.5 flex flex-wrap items-center gap-4 text-xs text-slate-600">
+                <span className="font-medium text-sky-800">Blue/Teal = Upcoming turn</span>
                 <span>·</span>
-                <span>Completed within tolerance (Green)</span>
+                <span className="font-medium text-emerald-800">Green = Water delivered well</span>
                 <span>·</span>
-                <span>Discrepancy flagged (Red)</span>
-                <span>·</span>
-                <span>5-minute valve switching gap enforced between slots</span>
+                <span className="font-medium text-red-700">Red = Water shortage / needs check</span>
               </div>
             </div>
           </div>
 
-          {/* Slot Allocation & Fairness Table */}
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          {/* Slot Table */}
+          <div className="bg-white border border-emerald-950/10 rounded-2xl overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                <thead className="border-b border-slate-200 bg-emerald-50/60 text-slate-700">
                   <tr>
-                    <th className="py-3 px-3 font-semibold">Rank</th>
+                    <th className="py-3 px-3 font-semibold">Turn</th>
                     <th className="py-3 px-3 font-semibold">Farmer &amp; Crop</th>
-                    <th className="py-3 px-3 font-semibold">Pump Window</th>
-                    <th className="py-3 px-3 font-semibold text-right">Allocation</th>
-                    <th className="py-3 px-3 font-semibold text-right">Est. Energy</th>
+                    <th className="py-3 px-3 font-semibold">Pump Time</th>
+                    <th className="py-3 px-3 font-semibold text-right">Water Share</th>
+                    <th className="py-3 px-3 font-semibold text-right">Est. Power</th>
                     <th className="py-3 px-3 font-semibold">{t.scheduler.fairnessColumn}</th>
-                    <th className="py-3 px-3 font-semibold">Delivery Reading</th>
+                    <th className="py-3 px-3 font-semibold">Actual Delivery</th>
                     {isOperator && <th className="py-3 px-3 font-semibold text-right no-print">Actions</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 text-slate-800">
                   {schedule.slots.map((slot) => (
-                    <tr key={slot.id} className="hover:bg-slate-50/70 align-top">
-                      <td className="py-3.5 px-3 font-mono font-bold text-[#0F2A3D]">
+                    <tr key={slot.id} className="hover:bg-emerald-50/30 align-top">
+                      <td className="py-3.5 px-3 font-mono font-bold text-[#0B3B36]">
                         #{slot.priority_rank}
                         <div className="text-[11px] font-normal text-slate-500">Score {slot.priority_score}</div>
                       </td>
                       <td className="py-3.5 px-3">
-                        <div className="font-semibold text-slate-900">
-                          <span className="font-mono">{slot.farmer_code}</span> · {slot.farmer_name}
+                        <div className="font-bold text-slate-900">
+                          <span className="font-mono text-teal-900">{slot.farmer_code}</span> · {slot.farmer_name}
                         </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
+                        <div className="text-[11px] text-slate-600 mt-0.5">
                           {slot.zone} · {t.crops[slot.crop]} ({t.stages[slot.crop_stage]})
                         </div>
                       </td>
                       <td className="py-3.5 px-3 font-mono tabular-nums whitespace-nowrap">
-                        <div className="font-semibold text-slate-900">
+                        <div className="font-bold text-slate-900">
                           {slot.start_at} – {slot.end_at}
                         </div>
-                        <div className="text-[11px] text-slate-500">{slot.runtime_hours} h runtime</div>
+                        <div className="text-[11px] text-slate-500">{slot.runtime_hours} h pump run</div>
                       </td>
                       <td className="py-3.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
-                        <div className="font-semibold text-slate-900">{slot.allocated_m3} m³</div>
-                        <div className="text-[11px] text-slate-500">of {slot.requested_m3} m³</div>
+                        <div className="font-bold text-sky-900">{slot.allocated_m3} m³</div>
+                        <div className="text-[11px] text-slate-500">asked {slot.requested_m3} m³</div>
                       </td>
                       <td className="py-3.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
-                        <div className="font-medium text-slate-900">{slot.planned_kwh} kWh</div>
+                        <div className="font-semibold text-amber-900">{slot.planned_kwh} kWh</div>
                         <div className="text-[11px] text-slate-500">Rough est.</div>
                       </td>
                       <td className="py-3.5 px-3 max-w-xs leading-relaxed text-slate-700">
                         <p>{language === 'or' ? slot.fairness_reason_or : slot.fairness_reason_en}</p>
                         {slot.override_reason && (
-                          <p className="mt-1 text-amber-800 font-medium">
-                            Operator override: {slot.override_reason}
+                          <p className="mt-1 text-amber-900 font-semibold">
+                            Adjusted by operator: {slot.override_reason}
                           </p>
                         )}
                       </td>
@@ -400,7 +395,7 @@ export function SchedulerView({ user, language, onNavigate }: SchedulerViewProps
                         {slot.reading ? (
                           <div className="font-mono tabular-nums">
                             <div
-                              className={`font-semibold inline-flex items-center gap-1 ${
+                              className={`font-bold inline-flex items-center gap-1 ${
                                 slot.reading.exception_flag ? 'text-red-700' : 'text-emerald-700'
                               }`}
                             >
@@ -415,11 +410,11 @@ export function SchedulerView({ user, language, onNavigate }: SchedulerViewProps
                               </span>
                             </div>
                             <div className="text-[11px] text-slate-500 font-sans capitalize">
-                              Source: {slot.reading.source} · {slot.reading.kwh} kWh
+                              {slot.reading.source} · {slot.reading.kwh} kWh
                             </div>
                           </div>
                         ) : (
-                          <span className="text-slate-400">Pending pump run</span>
+                          <span className="text-slate-400">Waiting for pump run</span>
                         )}
                       </td>
                       {isOperator && (
@@ -429,16 +424,16 @@ export function SchedulerView({ user, language, onNavigate }: SchedulerViewProps
                               type="button"
                               aria-label={`Record reading for ${slot.farmer_code}`}
                               onClick={() => openReading(slot, 'nominal')}
-                              className="px-2.5 py-1.5 text-[11px] font-medium text-white bg-cyan-800 hover:bg-cyan-900 rounded inline-flex items-center gap-1 cursor-pointer"
+                              className="px-3 py-1.5 text-[11px] font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg inline-flex items-center gap-1 cursor-pointer transition-colors"
                             >
                               <Gauge className="w-3 h-3" aria-hidden="true" />
-                              <span>{slot.reading ? 'Update Reading' : t.scheduler.recordReadingBtn}</span>
+                              <span>{slot.reading ? 'Update Water' : t.scheduler.recordReadingBtn}</span>
                             </button>
                             <button
                               type="button"
                               aria-label={`Override slot for ${slot.farmer_code}`}
                               onClick={() => openOverride(slot)}
-                              className="px-2.5 py-1 text-[11px] font-medium text-slate-700 border border-slate-300 hover:bg-slate-50 rounded inline-flex items-center gap-1 cursor-pointer"
+                              className="px-3 py-1 text-[11px] font-semibold text-slate-700 border border-slate-300 hover:bg-slate-50 rounded-lg inline-flex items-center gap-1 cursor-pointer"
                             >
                               <Edit3 className="w-3 h-3" aria-hidden="true" />
                               <span>{t.scheduler.overrideBtn}</span>
@@ -458,22 +453,22 @@ export function SchedulerView({ user, language, onNavigate }: SchedulerViewProps
       {/* Operator Override Dialog */}
       {overrideTarget && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="override-title"
         >
-          <form onSubmit={handleOverrideSubmit} className="bg-white border border-slate-200 rounded-xl max-w-md w-full p-6 space-y-4">
-            <h3 id="override-title" className="text-base font-semibold text-[#0F2A3D]">
+          <form onSubmit={handleOverrideSubmit} className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 space-y-4">
+            <h3 id="override-title" className="text-base font-bold text-[#0B3B36]">
               {t.scheduler.overrideModalTitle}
             </h3>
             <p className="text-xs text-slate-600">
-              Slot #{overrideTarget.id} · {overrideTarget.farmer_code} ({overrideTarget.farmer_name}) · Current allocation: {overrideTarget.allocated_m3} m³
+              Turn #{overrideTarget.id} · {overrideTarget.farmer_code} ({overrideTarget.farmer_name}) · Current water share: {overrideTarget.allocated_m3} m³
             </p>
             <div className="space-y-3 text-xs">
               <div>
-                <label htmlFor="ovr-vol" className="block text-slate-700 font-medium mb-1">
-                  New Allocated Volume (m³)
+                <label htmlFor="ovr-vol" className="block text-slate-700 font-semibold mb-1">
+                  New Water Amount (m³)
                 </label>
                 <input
                   id="ovr-vol"
@@ -481,25 +476,25 @@ export function SchedulerView({ user, language, onNavigate }: SchedulerViewProps
                   required
                   min={5}
                   max={1000}
-                  step="0.5"
+                  step="any"
                   value={overrideVol}
                   onChange={(e) => setOverrideVol(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
                 />
               </div>
               <div>
-                <label htmlFor="ovr-reason" className="block text-slate-700 font-medium mb-1">
-                  Mandatory Audit Reason
+                <label htmlFor="ovr-reason" className="block text-slate-700 font-semibold mb-1">
+                  Reason for Change (Saved Permanently)
                 </label>
                 <textarea
                   id="ovr-reason"
                   required
                   minLength={5}
                   rows={3}
-                  placeholder="Explain why the fair heuristic allocation is being overridden..."
+                  placeholder="Write clearly why this farmer's water amount is being changed..."
                   value={overrideReason}
                   onChange={(e) => setOverrideReason(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
                 />
               </div>
             </div>
@@ -507,74 +502,73 @@ export function SchedulerView({ user, language, onNavigate }: SchedulerViewProps
               <button
                 type="button"
                 onClick={() => setOverrideTarget(null)}
-                className="px-3.5 py-2 text-xs border border-slate-300 rounded-lg text-slate-700 cursor-pointer"
+                className="px-3.5 py-2 text-xs border border-slate-300 rounded-xl text-slate-700 cursor-pointer"
               >
                 {t.common.cancel}
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 text-xs font-medium text-white bg-[#0F2A3D] rounded-lg cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold text-white bg-[#0B3B36] rounded-xl cursor-pointer"
               >
-                Log Override
+                Save Adjustment
               </button>
             </div>
           </form>
         </div>
       )}
 
-      {/* Pump Simulation / Manual Reading Dialog */}
+      {/* Pump Reading Dialog */}
       {readingTarget && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="reading-title"
         >
-          <form onSubmit={handleReadingSubmit} className="bg-white border border-slate-200 rounded-xl max-w-lg w-full p-6 space-y-4">
-            <h3 id="reading-title" className="text-base font-semibold text-[#0F2A3D]">
+          <form onSubmit={handleReadingSubmit} className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 space-y-4">
+            <h3 id="reading-title" className="text-base font-bold text-[#0B3B36]">
               {t.scheduler.readingModalTitle}
             </h3>
             <p className="text-xs text-slate-600">
-              Slot #{readingTarget.id} · {readingTarget.farmer_code} ({readingTarget.farmer_name}) · Planned: {readingTarget.allocated_m3} m³ · {Math.round(readingTarget.runtime_hours * 60)} min · {readingTarget.planned_kwh} kWh
+              Turn #{readingTarget.id} · {readingTarget.farmer_code} ({readingTarget.farmer_name}) · Promised: {readingTarget.allocated_m3} m³ · {Math.round(readingTarget.runtime_hours * 60)} min · {readingTarget.planned_kwh} kWh
             </p>
 
-            {/* Quick simulation presets */}
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              <span className="text-[11px] font-medium text-slate-500">Simulation presets:</span>
+              <span className="text-[11px] font-semibold text-slate-500">Quick demo tests:</span>
               <button
                 type="button"
                 onClick={() => openReading(readingTarget, 'nominal')}
-                className="px-2.5 py-1 text-[11px] font-medium border border-slate-300 rounded hover:bg-slate-50 cursor-pointer"
+                className="px-3 py-1.5 text-[11px] font-semibold border border-emerald-300 bg-emerald-50 text-emerald-900 rounded-lg hover:bg-emerald-100 cursor-pointer"
               >
-                Nominal Run (~97%)
+                Good Pump Run (~97%)
               </button>
               <button
                 type="button"
                 onClick={() => openReading(readingTarget, 'low_flow')}
-                className="px-2.5 py-1 text-[11px] font-medium border border-amber-300 bg-amber-50 text-amber-900 rounded hover:bg-amber-100 cursor-pointer"
+                className="px-3 py-1.5 text-[11px] font-semibold border border-amber-300 bg-amber-50 text-amber-950 rounded-lg hover:bg-amber-100 cursor-pointer"
               >
-                Simulate Pressure Drop (-22% Discrepancy)
+                Test Low Pressure (-22% Short)
               </button>
             </div>
 
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div>
-                <label htmlFor="rd-source" className="block text-slate-700 font-medium mb-1">Reading Source</label>
+                <label htmlFor="rd-source" className="block text-slate-700 font-semibold mb-1">How Measured</label>
                 <select
                   id="rd-source"
                   value={readingForm.source}
                   onChange={(e) =>
                     setReadingForm({ ...readingForm, source: e.target.value as 'simulated' | 'manual' | 'meter' })
                   }
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white"
                 >
-                  <option value="simulated">Simulated (Demo Pump Run)</option>
-                  <option value="manual">Manual Operator Entry</option>
-                  <option value="meter">Flow / Energy Meter</option>
+                  <option value="simulated">Simulated (Demo Test)</option>
+                  <option value="manual">Operator Manual Entry</option>
+                  <option value="meter">Flow / Electric Meter</option>
                 </select>
               </div>
               <div>
-                <label htmlFor="rd-min" className="block text-slate-700 font-medium mb-1">Actual Runtime (minutes)</label>
+                <label htmlFor="rd-min" className="block text-slate-700 font-semibold mb-1">Actual Pump Minutes</label>
                 <input
                   id="rd-min"
                   type="number"
@@ -583,11 +577,11 @@ export function SchedulerView({ user, language, onNavigate }: SchedulerViewProps
                   max={1440}
                   value={readingForm.actual_runtime_min}
                   onChange={(e) => setReadingForm({ ...readingForm, actual_runtime_min: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
                 />
               </div>
               <div>
-                <label htmlFor="rd-vol" className="block text-slate-700 font-medium mb-1">Actual Delivered Volume (m³)</label>
+                <label htmlFor="rd-vol" className="block text-slate-700 font-semibold mb-1">Actual Water Delivered (m³)</label>
                 <input
                   id="rd-vol"
                   type="number"
@@ -597,11 +591,11 @@ export function SchedulerView({ user, language, onNavigate }: SchedulerViewProps
                   step="any"
                   value={readingForm.actual_volume_m3}
                   onChange={(e) => setReadingForm({ ...readingForm, actual_volume_m3: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
                 />
               </div>
               <div>
-                <label htmlFor="rd-kwh" className="block text-slate-700 font-medium mb-1">Estimated / Metered Energy (kWh)</label>
+                <label htmlFor="rd-kwh" className="block text-slate-700 font-semibold mb-1">Electricity Used (kWh)</label>
                 <input
                   id="rd-kwh"
                   type="number"
@@ -611,18 +605,18 @@ export function SchedulerView({ user, language, onNavigate }: SchedulerViewProps
                   step="any"
                   value={readingForm.kwh}
                   onChange={(e) => setReadingForm({ ...readingForm, kwh: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
                 />
               </div>
               <div className="col-span-2">
-                <label htmlFor="rd-note" className="block text-slate-700 font-medium mb-1">Operator Note</label>
+                <label htmlFor="rd-note" className="block text-slate-700 font-semibold mb-1">Operator Note</label>
                 <textarea
                   id="rd-note"
                   rows={2}
-                  placeholder="Record canal head condition, valve issue, or voltage observation..."
+                  placeholder="Write what happened at the pump or field valve..."
                   value={readingForm.operator_note}
                   onChange={(e) => setReadingForm({ ...readingForm, operator_note: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
                 />
               </div>
             </div>
@@ -631,15 +625,15 @@ export function SchedulerView({ user, language, onNavigate }: SchedulerViewProps
               <button
                 type="button"
                 onClick={() => setReadingTarget(null)}
-                className="px-3.5 py-2 text-xs border border-slate-300 rounded-lg text-slate-700 cursor-pointer"
+                className="px-3.5 py-2 text-xs border border-slate-300 rounded-xl text-slate-700 cursor-pointer"
               >
                 {t.common.cancel}
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 text-xs font-medium text-white bg-cyan-800 hover:bg-cyan-900 rounded-lg cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-xl cursor-pointer"
               >
-                Save Reading &amp; Run Water Audit
+                Save Water &amp; Power Reading
               </button>
             </div>
           </form>

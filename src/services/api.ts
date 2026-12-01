@@ -7,8 +7,11 @@ import type {
   IrrigationRequestRecord,
   Language,
   MlEvaluationResult,
+  PumpSafetySimInput,
+  PumpSafetySimOutput,
   ScheduleRecord,
   WeatherAdvisory,
+  WeeklySavingsAuditSummary,
 } from '../shared/types';
 
 // Bearer token held strictly in JS memory (never localStorage or sessionStorage)
@@ -44,6 +47,23 @@ export const api = {
     apiFetch<{ token: string; user: AuthUser }>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ contact, password }),
+    }),
+
+  register: (payload: {
+    name: string;
+    contact: string;
+    password: string;
+    role: 'farmer' | 'viewer';
+    preferred_language: Language;
+    zone?: string;
+    area_ha?: number;
+    crop?: string;
+    soil_type?: string;
+    field_name?: string;
+  }) =>
+    apiFetch<{ token: string; user: AuthUser }>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     }),
 
   demoLogin: (contact: string) =>
@@ -204,10 +224,21 @@ export const api = {
       }>;
     }>(`/api/audits/${schemeId}`),
 
-  getWeather: (location = 'cuttack') =>
-    apiFetch<WeatherAdvisory>(`/api/weather?location=${encodeURIComponent(location)}`),
+  getWeather: (location = 'cuttack', forceRefresh = false) =>
+    apiFetch<WeatherAdvisory>(
+      `/api/weather?location=${encodeURIComponent(location)}${forceRefresh ? '&refresh=1' : ''}`,
+    ),
 
   getMlEvaluation: () => apiFetch<MlEvaluationResult>('/api/ml/evaluation'),
+
+  analyzePumpSimulator: (input: PumpSafetySimInput) =>
+    apiFetch<PumpSafetySimOutput>('/api/simulator/analyze', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  getWeeklySavingsAudit: () =>
+    apiFetch<WeeklySavingsAuditSummary>('/api/simulator/weekly-savings'),
 
   queryCopilot: (question: string, language: Language) =>
     apiFetch<{ answer: string; citations: string[]; scope_note: string }>('/api/copilot/query', {

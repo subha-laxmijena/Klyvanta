@@ -183,21 +183,27 @@ export interface WeatherAdvisory {
   source: string;
   fetched_at: string;
   is_advisory: true;
+  is_live?: boolean;
   temperature_c: number;
   humidity_pct: number;
   eto_mm_day: number;
   expected_rain_24h_mm: number;
   effective_rainfall_mm: number;
   rain_probability_pct: number;
+  precipitation_3day_total_mm?: number;
   advisory_en: string;
   advisory_or: string;
   daily_forecast: Array<{
     day: string;
+    date_iso?: string;
     rain_mm: number;
+    rain_probability_pct?: number;
     eto_mm: number;
     temp_max_c: number;
     condition_en: string;
     condition_or: string;
+    irrigation_action_en?: string;
+    irrigation_action_or?: string;
   }>;
 }
 
@@ -294,3 +300,44 @@ export interface DashboardPayload {
     recorded_at: string;
   }>;
 }
+
+export type SimulatorCropStage = 'vegetative' | 'flowering' | 'harvest';
+
+export interface PumpSafetySimInput {
+  moisture: number;
+  motor_temp: number;
+  crop_stage: SimulatorCropStage;
+  rain: boolean;
+}
+
+export interface PumpSafetySimOutput {
+  pump_action: 'EMERGENCY STOP' | 'TURN ON' | 'KEEP OFF';
+  status_tone: 'danger' | 'info' | 'success' | 'neutral';
+  message_en: string;
+  message_or: string;
+  duration_min: number;
+  water_saved_l: number;
+  money_saved_inr: number;
+  is_simulated_demo: true;
+}
+
+export interface WeeklySavingsAuditPoint {
+  day: string;
+  fixed_timer_kwh: number;
+  klyvanta_kwh: number;
+  saved_kwh: number;
+  note_en: string;
+  note_or: string;
+}
+
+export interface WeeklySavingsAuditSummary {
+  days: WeeklySavingsAuditPoint[];
+  total_fixed_kwh: number;
+  total_klyvanta_kwh: number;
+  total_saved_kwh: number;
+  savings_pct: number;
+  est_weekly_money_saved_inr: number;
+  tariff_inr_per_kwh: number;
+  is_demo_benchmark: true;
+}
+

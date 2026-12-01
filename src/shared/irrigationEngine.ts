@@ -884,7 +884,7 @@ export function runSyntheticMlEvaluation(): MlEvaluationResult {
     dataset_label: 'SYNTHETIC 60-DAY DEMO DATASET (NOT MEASURED ODISHA SCHEME DATA)',
     is_synthetic: true,
     disclaimer_en:
-      'Per Section 5.5 of the Klyvanta plan, this Gradient Boosted Regressor is demonstrated strictly on clearly marked synthetic data using a time-based train/test split (Days 1–45 train, Days 46–60 test). Production scheduling relies on the transparent FAO-56 rule-based baseline until labelled field data is collected with permission.',
+      'Per Section 5.5 of the KRUSHJAL plan, this Gradient Boosted Regressor is demonstrated strictly on clearly marked synthetic data using a time-based train/test split (Days 1–45 train, Days 46–60 test). Production scheduling relies on the transparent FAO-56 rule-based baseline until labelled field data is collected with permission.',
     disclaimer_or:
       'ଏହି ML ମଡେଲ୍ କେବଳ ଚିହ୍ନିତ କୃତ୍ରିମ (Synthetic) ଡାଟା ଉପରେ ସମୟ-ଆଧାରିତ ବିଭାଜନ ସହିତ ପ୍ରଦର୍ଶିତ ହୋଇଛି। କ୍ଷେତ୍ର ଡାଟା ସଂଗ୍ରହ ନ ହେବା ପର୍ଯ୍ୟନ୍ତ ପାରଦର୍ଶୀ FAO-56 ନିୟମ-ଆଧାରିତ ଗଣନା ବ୍ୟବହୃତ ହୁଏ।',
     total_samples: rows.length,
@@ -917,3 +917,112 @@ export function runSyntheticMlEvaluation(): MlEvaluationResult {
     })),
   };
 }
+
+// --- 7. Live IoT Pump Safety Simulator & Weekly Fixed-Timer vs Klyvanta Savings Audit ---
+
+export function evaluatePumpSafetySimulation(
+  input: import('./types').PumpSafetySimInput,
+): import('./types').PumpSafetySimOutput {
+  const moisture = Math.min(100, Math.max(0, Math.round(Number(input.moisture) || 0)));
+  const motorTemp = Math.min(120, Math.max(0, Math.round(Number(input.motor_temp) || 0)));
+  const cropStage: import('./types').SimulatorCropStage =
+    input.crop_stage === 'vegetative' || input.crop_stage === 'harvest' ? input.crop_stage : 'flowering';
+  const rain = Boolean(input.rain);
+
+  const stageLabelEn: Record<import('./types').SimulatorCropStage, string> = {
+    vegetative: 'Growing Leaves (Vegetative)',
+    flowering: 'Flowering (High Water Need)',
+    harvest: 'Near Harvest',
+  };
+  const stageLabelOr: Record<import('./types').SimulatorCropStage, string> = {
+    vegetative: 'ଗଛ ବଢ଼ୁଥିବା ଅବସ୍ଥା',
+    flowering: 'ଫୁଲ/ଦାନା ଅବସ୍ଥା (ଅଧିକ ପାଣି ଦରକାର)',
+    harvest: 'ଅମଳ ନିକଟ ଅବସ୍ଥା',
+  };
+
+  if (motorTemp >= 75) {
+    return {
+      pump_action: 'EMERGENCY STOP',
+      status_tone: 'danger',
+      message_en: `ALERT: Pump motor is overheating (${motorTemp}°C, above 75°C safe limit)! Switch off the pump immediately and call a technician to prevent motor burnout.`,
+      message_or: `ସତର୍କତା: ପମ୍ପ ମୋଟର ଅତ୍ୟଧିକ ଗରମ ହୋଇଯାଇଛି (${motorTemp}°C)! ମୋଟର ପୋଡ଼ିବାରୁ ରକ୍ଷା ପାଇବାକୁ ତୁରନ୍ତ ପମ୍ପ ବନ୍ଦ କରନ୍ତୁ ଓ ମେକାନିକ୍‌ଙ୍କୁ ଡାକନ୍ତୁ।`,
+      duration_min: 0,
+      water_saved_l: 4500,
+      money_saved_inr: 320,
+      is_simulated_demo: true,
+    };
+  }
+
+  if (rain) {
+    return {
+      pump_action: 'KEEP OFF',
+      status_tone: 'info',
+      message_en:
+        'Rain is expected in the weather forecast! No need to run the pump right now — saving both canal water and electricity.',
+      message_or:
+        'ପାଣିପାଗ ପୂର୍ବାନୁମାନ ଅନୁଯାୟୀ ବର୍ଷା ହେବାର ସମ୍ଭାବନା ଅଛି! ବର୍ତ୍ତମାନ ପମ୍ପ ଚଲାଇବା ଦରକାର ନାହିଁ — ପାଣି ଓ ବିଜୁଳି ଉଭୟ ବଞ୍ଚୁଛି।',
+      duration_min: 0,
+      water_saved_l: 6000,
+      money_saved_inr: 450,
+      is_simulated_demo: true,
+    };
+  }
+
+  if (moisture < 40) {
+    const duration = cropStage === 'flowering' ? 90 : 60;
+    return {
+      pump_action: 'TURN ON',
+      status_tone: 'success',
+      message_en: `Soil is dry (${moisture}% moisture). For the ${stageLabelEn[cropStage]} stage, advise operator to run the pump for ${duration} minutes.`,
+      message_or: `ମାଟି ଶୁଖିଲା ଅଛି (${moisture}% ଆର୍ଦ୍ରତା)। ${stageLabelOr[cropStage]} ପାଇଁ ପମ୍ପକୁ ${duration} ମିନିଟ୍ ଚଲାଇବାକୁ ପରାମର୍ଶ ଦିଆଯାଉଛି।`,
+      duration_min: duration,
+      water_saved_l: 1200,
+      money_saved_inr: 110,
+      is_simulated_demo: true,
+    };
+  }
+
+  return {
+    pump_action: 'KEEP OFF',
+    status_tone: 'neutral',
+    message_en: `Soil already has enough moisture (${moisture}%). No watering is needed right now — keeping the pump off saves power and prevents waterlogging.`,
+    message_or: `ମାଟିରେ ଯଥେଷ୍ଟ ଆର୍ଦ୍ରତା ଅଛି (${moisture}%)। ବର୍ତ୍ତମାନ ପାଣି ଦେବା ଦରକାର ନାହିଁ — ପମ୍ପ ବନ୍ଦ ରଖିଲେ ବିଜୁଳି ଓ ପାଣି ବଞ୍ଚିବ।`,
+    duration_min: 0,
+    water_saved_l: 5000,
+    money_saved_inr: 380,
+    is_simulated_demo: true,
+  };
+}
+
+export function getWeeklyTimerVsKlyvantaAudit(
+  tariffInrPerKwh = 7,
+): import('./types').WeeklySavingsAuditSummary {
+  const days: import('./types').WeeklySavingsAuditPoint[] = [
+    { day: 'Mon', fixed_timer_kwh: 45, klyvanta_kwh: 30, saved_kwh: 15, note_en: 'Crop-tuned run', note_or: 'ଫସଲ ଅନୁସାରେ ସମୟ' },
+    { day: 'Tue', fixed_timer_kwh: 45, klyvanta_kwh: 28, saved_kwh: 17, note_en: 'Moisture-adjusted', note_or: 'ଆର୍ଦ୍ରତା ଅନୁସାରେ କମ୍' },
+    { day: 'Wed', fixed_timer_kwh: 45, klyvanta_kwh: 0, saved_kwh: 45, note_en: 'Rain skip (0 kWh)', note_or: 'ବର୍ଷା ଯୋଗୁଁ ବନ୍ଦ' },
+    { day: 'Thu', fixed_timer_kwh: 45, klyvanta_kwh: 32, saved_kwh: 13, note_en: 'Flowering priority', note_or: 'ଫୁଲ ଅବସ୍ଥା ପ୍ରାଥମିକତା' },
+    { day: 'Fri', fixed_timer_kwh: 45, klyvanta_kwh: 25, saved_kwh: 20, note_en: 'Optimal soil moisture', note_or: 'ସଠିକ୍ ମାଟି ଆର୍ଦ୍ରତା' },
+    { day: 'Sat', fixed_timer_kwh: 45, klyvanta_kwh: 0, saved_kwh: 45, note_en: 'Rain skip (0 kWh)', note_or: 'ବର୍ଷା ଯୋଗୁଁ ବନ୍ଦ' },
+    { day: 'Sun', fixed_timer_kwh: 45, klyvanta_kwh: 29, saved_kwh: 16, note_en: 'Fair rotation turn', note_or: 'ନ୍ୟାୟସଙ୍ଗତ ପାଳି' },
+  ];
+
+  const total_fixed_kwh = days.reduce((s, d) => s + d.fixed_timer_kwh, 0);
+  const total_klyvanta_kwh = days.reduce((s, d) => s + d.klyvanta_kwh, 0);
+  const total_saved_kwh = total_fixed_kwh - total_klyvanta_kwh;
+  const savings_pct =
+    total_fixed_kwh > 0 ? Number(((total_saved_kwh / total_fixed_kwh) * 100).toFixed(1)) : 0;
+  const est_weekly_money_saved_inr = Math.round(total_saved_kwh * tariffInrPerKwh);
+
+  return {
+    days,
+    total_fixed_kwh,
+    total_klyvanta_kwh,
+    total_saved_kwh,
+    savings_pct,
+    est_weekly_money_saved_inr,
+    tariff_inr_per_kwh: tariffInrPerKwh,
+    is_demo_benchmark: true,
+  };
+}
+

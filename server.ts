@@ -22,7 +22,10 @@ import {
   computeSchemeKpis,
   scoreRequestPriority,
   runSyntheticMlEvaluation,
+  evaluatePumpSafetySimulation,
+  getWeeklyTimerVsKlyvantaAudit,
 } from './src/shared/irrigationEngine';
+import { validateRegistrationInput } from './src/shared/authValidation';
 import type {
   AuthUser,
   CropStage,
@@ -170,9 +173,17 @@ app.post('/api/auth/login', (req, res) => {
     res.status(400).json({ error: 'Contact/Farmer ID and password are required.' });
     return;
   }
+  const cleanId = contact.trim();
   const userRow = db
-    .prepare('SELECT * FROM users WHERE lower(contact) = lower(?) AND active = 1')
-    .get(contact.trim()) as
+    .prepare(
+      `SELECT u.*
+       FROM users u
+       LEFT JOIN farmers f ON f.user_id = u.id
+       WHERE (lower(u.contact) = lower(?) OR lower(f.farmer_code) = lower(?))
+         AND u.active = 1
+       LIMIT 1`,
+    )
+    .get(cleanId, cleanId) as
     | {
         id: number;
         name: string;
@@ -193,11 +204,139 @@ app.post('/api/auth/login', (req, res) => {
   res.json({ token, user });
 });
 
+app.post('/api/auth/register', (req, res) => {
+  const validated = validateRegistrationInput(req.body ?? {});
+  if (!validated.ok) {
+    res.status(400).json({ error: validated.error });
+    return;
+  }
+
+  const {
+    name: cleanName,
+    contact: cleanContact,
+    password,
+    role: safeRole,
+    preferred_language: safeLang,
+    zone: safeZone,
+    area_ha: safeArea,
+    crop: safeCrop,
+    crop_stage: safeStage,
+    soil_type: safeSoil,
+    field_name: cleanFieldName,
+  } = validated.data;
+
+  const existing = db
+    .prepare('SELECT id FROM users WHERE lower(contact) = lower(?)')
+    .get(cleanContact) as { id: number } | undefined;
+  if (existing) {
+    res.status(409).json({
+      error: 'An account with this Email / Login ID already exists. Please Sign In instead.',
+    });
+    return;
+  }
+
+  const passwordHash = hashPassword(password);
+  const today = new Date().toISOString().slice(0, 10);
+
+  const registerTx = db.transaction(() => {
+    const newUserId = Number(
+      db
+        .prepare(
+          `INSERT INTO users (name, contact, password_hash, role, preferred_language, active)
+           VALUES (?, ?, ?, ?, ?, 1)`,
+        )
+        .run(cleanName, cleanContact, passwordHash, safeRole, safeLang).lastInsertRowid,
+    );
+
+    let generatedCode: string | null = null;
+    if (safeRole === 'farmer') {
+      const countRow = db.prepare('SELECT COUNT(*) as cnt FROM farmers').get() as { cnt: number };
+      let seq = 101 + countRow.cnt;
+      generatedCode = `FRM-${seq}`;
+      while (db.prepare('SELECT id FROM farmers WHERE farmer_code = ?').get(generatedCode)) {
+        seq += 1;
+        generatedCode = `FRM-${seq}`;
+      }
+
+      const farmerId = Number(
+        db
+          .prepare(
+            `INSERT INTO farmers (user_id, scheme_id, farmer_code, zone, field_area_ha, last_irrigated_at)
+             VALUES (?, 1, ?, ?, ?, ?)`,
+          )
+          .run(newUserId, generatedCode, safeZone, safeArea, today).lastInsertRowid,
+      );
+
+      db.prepare(
+        `INSERT INTO fields_crops (farmer_id, field_name, area_ha, crop, crop_stage, soil_type, sowing_date, soil_moisture_pct)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 45)`,
+      ).run(farmerId, cleanFieldName, safeArea, safeCrop, safeStage, safeSoil, today);
+
+      db.prepare(
+        `INSERT INTO notices (target_farmer_id, title_en, title_or, body_en, body_or, severity, created_at)
+         VALUES (?, ?, ?, ?, ?, 'info', ?)`,
+      ).run(
+        farmerId,
+        `Welcome to KRUSHJAL (${generatedCode})`,
+        `KRUSHJAL କୁ ସ୍ୱାଗତ (${generatedCode})`,
+        `Your farm (${cleanFieldName}, ${safeArea} ha) is registered in ${safeZone}. You can sign in using "${cleanContact}" or "${generatedCode}".`,
+        `ଆପଣଙ୍କ ଜମି (${cleanFieldName}, ${safeArea} ହେକ୍ଟର) ${safeZone} ରେ ପଞ୍ଜୀକୃତ ହୋଇଛି। ଆପଣ "${cleanContact}" କିମ୍ବା "${generatedCode}" ବ୍ୟବହାର କରି ଲଗଇନ୍ କରିପାରିବେ।`,
+        new Date().toISOString(),
+      );
+    }
+
+    return { newUserId, generatedCode };
+  });
+
+  let newUserId: number;
+  let generatedCode: string | null;
+  try {
+    const result = registerTx();
+    newUserId = result.newUserId;
+    generatedCode = result.generatedCode;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (msg.includes('UNIQUE')) {
+      res.status(409).json({
+        error: 'An account with this Email / Login ID already exists. Please Sign In instead.',
+      });
+      return;
+    }
+    res.status(500).json({ error: 'Unable to create account right now. Please try again.' });
+    return;
+  }
+
+  appendAuditEvent({
+    actor_id: newUserId,
+    actor_name: cleanName,
+    actor_role: safeRole,
+    entity_type: 'user',
+    entity_id: newUserId,
+    action: 'SELF_REGISTER_USER',
+    after: {
+      role: safeRole,
+      preferred_language: safeLang,
+      farmer_code: generatedCode,
+    },
+    reason: 'New user registered via login page form',
+  });
+
+  const user = buildAuthUser({
+    id: newUserId,
+    name: cleanName,
+    contact: cleanContact,
+    role: safeRole,
+    preferred_language: safeLang,
+  });
+  const token = signSessionToken(user);
+  res.status(201).json({ token, user });
+});
+
 app.post('/api/auth/demo-login', (req, res) => {
   const { contact } = req.body ?? {};
   const allowedDemoContacts = [
-    'operator@klyvanta.demo',
-    'viewer@klyvanta.demo',
+    'operator@krushjal.demo',
+    'viewer@krushjal.demo',
     'FRM-101',
     'FRM-102',
     'FRM-103',
@@ -1241,7 +1380,8 @@ app.get('/api/audits/:schemeId', requireAuth, requireRole('operator', 'viewer'),
 
 app.get('/api/weather', requireAuth, async (req, res) => {
   const location = typeof req.query.location === 'string' ? req.query.location : 'cuttack';
-  const weather = await getWeatherAdvisory(location);
+  const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+  const weather = await getWeatherAdvisory(location, forceRefresh);
   res.json(weather);
 });
 
@@ -1250,10 +1390,25 @@ app.get('/api/ml/evaluation', requireAuth, requireRole('operator', 'viewer'), (_
   res.json(result);
 });
 
+app.post('/api/simulator/analyze', requireAuth, (req, res) => {
+  const { moisture, motor_temp, crop_stage, rain } = req.body ?? {};
+  const result = evaluatePumpSafetySimulation({
+    moisture: Number(moisture ?? 35),
+    motor_temp: Number(motor_temp ?? 48),
+    crop_stage: crop_stage === 'vegetative' || crop_stage === 'harvest' ? crop_stage : 'flowering',
+    rain: Boolean(rain),
+  });
+  res.json(result);
+});
+
+app.get('/api/simulator/weekly-savings', requireAuth, (_req, res) => {
+  res.json(getWeeklyTimerVsKlyvantaAudit(7));
+});
+
 app.post('/api/copilot/query', requireAuth, async (req: AuthedRequest, res) => {
   const { question, language } = req.body ?? {};
   if (typeof question !== 'string' || question.trim().length < 2) {
-    res.status(400).json({ error: 'Please enter a question for the Klyvanta Copilot.' });
+    res.status(400).json({ error: 'Please enter a question for the KRUSHJAL Copilot.' });
     return;
   }
   const safeLang: Language = language === 'or' ? 'or' : 'en';
@@ -1265,10 +1420,17 @@ app.post('/api/copilot/query', requireAuth, async (req: AuthedRequest, res) => {
     });
     res.json(result);
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Failed to reach Gemini AI Copilot.';
+    const raw = err instanceof Error ? err.message : '';
+    const friendly =
+      raw.includes('GEMINI_API_KEY')
+        ? raw
+        : raw.includes('503') || raw.includes('UNAVAILABLE') || raw.includes('high demand')
+          ? 'Helper is busy right now due to high traffic. Please tap or ask again in a few seconds.'
+          : raw.includes('429') || raw.includes('RESOURCE_EXHAUSTED')
+            ? 'Helper limit reached right now. Please try again in a moment.'
+            : 'Helper could not reply right now. Please try again in a moment.';
     res.status(502).json({
-      error: message,
-      hint: 'Ensure GEMINI_API_KEY is configured in Settings > Secrets.',
+      error: friendly,
     });
   }
 });
@@ -1294,7 +1456,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Klyvanta server listening on http://localhost:${PORT}`);
+    console.log(`KRUSHJAL server listening on http://localhost:${PORT}`);
   });
 }
 

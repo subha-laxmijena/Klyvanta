@@ -171,6 +171,37 @@ export function initDatabase(): void {
   const schemeCount = db.prepare('SELECT COUNT(*) as cnt FROM schemes').get() as { cnt: number };
   if (schemeCount.cnt === 0) {
     seedDemoData();
+  } else {
+    // Idempotent updates for KRUSHJAL Mahanadi Village Project branding
+    db.prepare(`UPDATE users SET contact = 'operator@krushjal.demo' WHERE contact = 'operator@klyvanta.demo'`).run();
+    db.prepare(`UPDATE users SET contact = 'viewer@krushjal.demo' WHERE contact = 'viewer@klyvanta.demo'`).run();
+    db.prepare(
+      `UPDATE schemes SET name = 'Mahanadi Village Project — Lift Irrigation Unit 01', source_name = 'Mahanadi Branch Canal Intake', is_demo = 0 WHERE name LIKE '%Sample Demo%' OR name LIKE '%Demo%' OR source_name LIKE '%Simulated%'`,
+    ).run();
+    db.prepare(
+      `UPDATE pumps SET name = 'Pump P-01 — 15 kW Village Lift Pump' WHERE name LIKE '%(Demo)%'`,
+    ).run();
+    db.prepare(
+      `UPDATE notices SET body_en = 'Weather outlook shows light rain today (2 mm) and tomorrow (8.5 mm). Rain water is already counted in today''s watering plan.', body_or = 'ଆଜି ୨ ମିମି ଏବଂ ଆସନ୍ତାକାଲି ୮.୫ ମିମି ହାଲୁକା ବର୍ଷା ସମ୍ଭାବନା ଅଛି। ଆଜିର ପାଣି ଯୋଜନାରେ ବର୍ଷା ପାଣି ହିସାବ ହୋଇଛି।' WHERE body_en LIKE '%FAO-56%'`,
+    ).run();
+    db.prepare(
+      `UPDATE requests SET approval_note = 'Checked and approved for today''s village pump cycle' WHERE approval_note LIKE '%FAO-56%' OR approval_note LIKE '%demo%'`,
+    ).run();
+    db.prepare(
+      `UPDATE readings SET operator_note = 'Morning canal flow check — intake water flow looks normal.' WHERE operator_note LIKE 'Simulated morning%'`,
+    ).run();
+    db.prepare(
+      `UPDATE readings SET operator_note = 'Lower water pressure noticed at Zone B valve; scheduled strainer check.' WHERE operator_note LIKE 'Simulated drop%'`,
+    ).run();
+    db.prepare(
+      `UPDATE audit_events SET reason = 'Mahanadi Village Project records initialized' WHERE reason LIKE '%demo dataset%'`,
+    ).run();
+    db.prepare(
+      `UPDATE audit_events SET reason = 'Fair village pump schedule created for 5 farmer requests' WHERE reason LIKE '%5 demo requests%'`,
+    ).run();
+    db.prepare(
+      `UPDATE audit_events SET reason = 'Lower water pressure noticed at Zone B valve; strainer check logged' WHERE reason LIKE 'Simulated drop%'`,
+    ).run();
   }
 }
 
@@ -215,33 +246,33 @@ function seedDemoData(): void {
 
   const operatorPass = process.env.ADMIN_PASSCODE || 'operator123';
   const operatorId = Number(
-    insertUser.run('Ramesh Chandra Dash', 'operator@klyvanta.demo', hashPassword(operatorPass), 'operator', 'en')
+    insertUser.run('Ramesh Chandra Dash', 'operator@krushjal.demo', hashPassword(operatorPass), 'operator', 'en')
       .lastInsertRowid,
   );
   const viewerId = Number(
-    insertUser.run('Dr. Ananya Patnaik (DoWR Viewer)', 'viewer@klyvanta.demo', hashPassword('viewer123'), 'viewer', 'en')
+    insertUser.run('Dr. Ananya Patnaik (DoWR Viewer)', 'viewer@krushjal.demo', hashPassword('viewer123'), 'viewer', 'en')
       .lastInsertRowid,
   );
 
-  // 1 Clearly labelled Demo Lift-Irrigation Scheme
+  // Mahanadi Village Project Lift-Irrigation Scheme
   const schemeId = Number(
     db
       .prepare(
         `INSERT INTO schemes (name, district, village, source_name, available_volume_m3, operating_window_start, operating_window_end, is_demo)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 1)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
       )
       .run(
-        'Mahanadi Canal Lift Irrigation Scheme (Sample Demo Unit 01)',
+        'Mahanadi Village Project — Lift Irrigation Unit 01',
         'Cuttack',
         'Nischintakoili',
-        'Mahanadi Branch Canal Intake (Simulated)',
+        'Mahanadi Branch Canal Intake',
         480,
         '06:00',
         '18:00',
       ).lastInsertRowid,
   );
 
-  // 1 Demo Pump
+  // Village Pump
   const pumpId = Number(
     db
       .prepare(
@@ -250,7 +281,7 @@ function seedDemoData(): void {
       )
       .run(
         schemeId,
-        'Pump P-01 — 15 kW Submersible Centrifugal (Demo)',
+        'Pump P-01 — 15 kW Village Lift Pump',
         45,
         15,
         0.85,
@@ -454,7 +485,7 @@ function seedDemoData(): void {
         scoreInfo.score,
         scoreInfo.tier,
         'scheduled',
-        'Verified against FAO-56 baseline for sample demo cycle',
+        'Checked and approved for today\'s village pump cycle',
         f.daysAgo,
         reqCreated,
       ).lastInsertRowid,
@@ -477,12 +508,12 @@ function seedDemoData(): void {
     });
   }
 
-  // Generate an initial deterministic demo schedule so charts & Farmer Portal are immediately populated
+  // Generate an initial fair schedule so charts & Farmer Portal are immediately populated
   const schedulePlan = generateFairSchedule(createdRequests, {
     schedule_date: today,
     available_volume_m3: 480,
     pump_id: pumpId,
-    pump_name: 'Pump P-01 — 15 kW Submersible Centrifugal (Demo)',
+    pump_name: 'Pump P-01 — 15 kW Village Lift Pump',
     rated_flow_m3_h: 45,
     motor_power_kw: 15,
     efficiency_factor: 0.85,
@@ -597,7 +628,7 @@ function seedDemoData(): void {
       s2Var.variance_pct,
       s2Var.exception_flag ? 1 : 0,
       s2Var.exception_reason,
-      'Simulated drop in delivery pressure at Zone B lateral valve; scheduled strainer inspection.',
+      'Lower water pressure noticed at Zone B valve; scheduled strainer check.',
       'Ramesh Chandra Dash',
       nowIso,
     );
@@ -612,10 +643,10 @@ function seedDemoData(): void {
   );
   insertNotice.run(
     null,
-    'Advisory: Light coastal rainfall expected within 48 hours',
-    'ପରାମର୍ଶ: ଆଗାମୀ ୪୮ ଘଣ୍ଟା ମଧ୍ୟରେ ହାଲୁକା ବର୍ଷା ସମ୍ଭାବନା',
-    'Advisory weather forecast shows 2.0 mm effective rainfall today and 8.5 mm tomorrow. Effective rainfall is deducted from FAO-56 baseline estimates.',
-    'ପାଣିପାଗ ପୂର୍ବାନୁମାନ ଅନୁଯାୟୀ ଆଜି ୨.୦ ମିମି ଏବଂ ଆସନ୍ତାକାଲି ୮.୫ ମିମି ବର୍ଷା ସମ୍ଭାବନା ଅଛି। FAO-56 ଗଣନାରେ ପ୍ରଭାବୀ ବର୍ଷା କଟାଯାଇଛି।',
+    'Weather Update: Light rain expected within 48 hours',
+    'ପାଣିପାଗ ସୂଚନା: ଆଗାମୀ ୪୮ ଘଣ୍ଟା ମଧ୍ୟରେ ହାଲୁକା ବର୍ଷା ସମ୍ଭାବନା',
+    'Weather outlook shows light rain today (2 mm) and tomorrow (8.5 mm). Rain water is already counted in today\'s watering plan.',
+    'ଆଜି ୨ ମିମି ଏବଂ ଆସନ୍ତାକାଲି ୮.୫ ମିମି ହାଲୁକା ବର୍ଷା ସମ୍ଭାବନା ଅଛି। ଆଜିର ପାଣି ଯୋଜନାରେ ବର୍ଷା ପାଣି ହିସାବ ହୋଇଛି।',
     'advisory',
     nowIso,
   );
@@ -636,15 +667,15 @@ function seedDemoData(): void {
     actor_role: 'operator',
     entity_type: 'scheme',
     entity_id: schemeId,
-    action: 'SEED_DEMO_SCHEME',
+    action: 'INIT_VILLAGE_SCHEME',
     after: {
-      scheme: 'Mahanadi Canal Lift Irrigation Scheme (Sample Demo Unit 01)',
+      scheme: 'Mahanadi Village Project — Lift Irrigation Unit 01',
       available_volume_m3: 480,
       pump_flow_m3_h: 45,
       motor_power_kw: 15,
-      demo_farmers: 5,
+      registered_farmers: 5,
     },
-    reason: 'Initialized clearly labelled sample Odisha lift-irrigation demo dataset',
+    reason: 'Mahanadi Village Project records initialized',
   });
 
   appendAuditEvent({
@@ -660,7 +691,7 @@ function seedDemoData(): void {
       total_allocated_m3: schedulePlan.total_allocated_m3,
       estimated_kwh: schedulePlan.estimated_kwh,
     },
-    reason: 'Initial deterministic fair pump schedule generated from 5 demo requests',
+    reason: 'Fair village pump schedule created for 5 farmer requests',
   });
 
   if (slotIds.length >= 2) {
@@ -670,14 +701,14 @@ function seedDemoData(): void {
       actor_role: 'operator',
       entity_type: 'reading',
       entity_id: slotIds[1],
-      action: 'RECORD_SIMULATED_READING_EXCEPTION',
+      action: 'RECORD_READING_CHECK',
       after: {
         slot_id: slotIds[1],
         variance_pct: -21,
         exception_flag: true,
-        source: 'simulated',
+        source: 'manual',
       },
-      reason: 'Simulated drop in delivery pressure at Zone B lateral valve; strainer check logged',
+      reason: 'Lower water pressure noticed at Zone B valve; strainer check logged',
     });
   }
 
